@@ -141,7 +141,7 @@ export function AdInterstitial(props: AdInterstitialProps) {
       <StatusBar hidden />
       <View style={styles.container}>
         <View style={styles.label} pointerEvents="none">
-          <Text style={styles.labelText}>Anúncio.</Text>
+          <Text style={styles.labelText}>Publicidade</Text>
         </View>
 
         <View style={styles.midia}>
@@ -176,7 +176,7 @@ export function AdInterstitial(props: AdInterstitialProps) {
 
         {skipDisponivel ? (
           <Pressable onPress={handleSkip} style={styles.skip}>
-            <Text style={styles.skipTexto}>Skip Anúncio</Text>
+            <Text style={styles.skipTexto}>Saltar</Text>
           </Pressable>
         ) : (
           <View style={styles.skipDisabled}>

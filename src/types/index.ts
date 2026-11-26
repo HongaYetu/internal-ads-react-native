@@ -44,6 +44,48 @@ export type AdAsset = {
   mp4_url?: string | null;
 };
 
+/**
+ * As peças de um anúncio — a chave `nativo` do `/serve`.
+ *
+ * O servidor manda a fotografia **sem texto por cima**, o título, a descrição,
+ * o botão, o logótipo e a cor da marca, e cada superfície desenha o anúncio com
+ * os seus próprios componentes. `null` nos anúncios sem peças (os antigos e os
+ * carregados à mão sem texto): aí vale o `asset`, como sempre.
+ */
+export type AdNativoCta = {
+  /** De uma lista fechada (`saber_mais`, `comprar`, …). Serve para escolher um ícone, nunca para traduzir. */
+  codigo: string | null;
+  /** Já vem em português e é o que se mostra. */
+  texto: string;
+};
+
+export type AdNativoVariante = {
+  largura: number;
+  url: string;
+};
+
+export type AdNativoImagem = {
+  url: string;
+  /** Píxeis reais do ficheiro. */
+  largura: number | null;
+  altura: number | null;
+  /** Por ordem crescente de largura. Pode vir vazia. */
+  variantes: AdNativoVariante[];
+};
+
+export type AdNativo = {
+  /** Nunca vem vazio quando `nativo` existe. */
+  titulo: string;
+  descricao: string | null;
+  /** `null` em anúncios antigos sem botão: o cartão sai sem botão. */
+  cta: AdNativoCta | null;
+  imagem: AdNativoImagem | null;
+  logo_url: string | null;
+  anunciante: string | null;
+  /** `#RRGGBB`. Só entra no botão ou num filete. */
+  cor_marca: string | null;
+};
+
 export type Anuncio = {
   id: number;
   nome: string;
@@ -55,6 +97,11 @@ export type Anuncio = {
   logo_url?: string | null;
   /** Nome do anunciante para exibição (ex: "Unitel"). */
   anunciante?: string | null;
+  /**
+   * As peças do anúncio, tal como o servidor as manda. Para as usar, passa o
+   * anúncio por `lerNativo()` (que valida cada peça) ou por `toNativeAdData()`.
+   */
+  nativo?: AdNativo | null;
 };
 
 /**
@@ -64,12 +111,29 @@ export type Anuncio = {
 export type NativeAdData = {
   headline: string;
   descricao: string | null;
-  cta: string;
+  /**
+   * O texto do botão. Só é `null` num anúncio por peças que veio sem botão: o
+   * cartão desenha-se sem ele. Nos anúncios sem peças continua a haver sempre
+   * um texto («Saber mais» por omissão).
+   */
+  cta: string | null;
+  /** O código do botão (lista fechada), para escolher um ícone. `null` nos anúncios sem peças. */
+  ctaCodigo: string | null;
+  /**
+   * Num anúncio por peças é a fotografia **sem texto** (desenha-se com `resizeMode="cover"`);
+   * nos outros é a imagem pronta do asset, como sempre.
+   */
   imageUrl: string | null;
+  /** A fotografia com as variantes, para escolher a largura com `urlDaImagemPara()`. `null` sem peças ou sem fotografia. */
+  imagem: AdNativoImagem | null;
   imageLargura: number | null;
   imageAltura: number | null;
   logoUrl: string | null;
   anunciante: string | null;
+  /** `#RRGGBB`. Só entra no botão ou num filete, e só quando tem contraste. */
+  corMarca: string | null;
+  /** Os dados vieram da chave `nativo`: a etiqueta é «Patrocinado» e a imagem não tem texto. */
+  porPecas: boolean;
   url: string | null;
 };
 
@@ -105,6 +169,13 @@ export type AdServeRequest = {
    * das entradas. Sem match → `data: null` (no-fill).
    */
   formatos?: Array<{ largura: number; altura: number }> | null;
+  /**
+   * O espaço sabe desenhar o anúncio por peças. Segue no pedido como
+   * `aceita_nativo: true`, e o servidor pode então servir um anúncio que só
+   * tem peças, sem asset pronto no formato pedido (a resposta vem com `assets`
+   * vazio). O `<AdNativeSlot>` liga-o sozinho.
+   */
+  aceitaNativo?: boolean;
   /** Quando `false`, `useAd` não dispara `/serve`. Default: true. */
   enabled?: boolean;
 };
@@ -145,6 +216,14 @@ export type AdServeResponse = {
 
 export type AdsMode = 'direct' | 'proxy';
 
+/**
+ * Os sinais de interesse que uma página pode mandar para o perfil de temas da
+ * conta Honga Yetu de quem está autenticado. `compra` quando a pessoa comprou,
+ * reservou ou encomendou. (O clique num anúncio é a central que o regista.)
+ */
+export type TipoDeInteresse = 'compra' | 'pesquisa' | 'ver_item' | 'ver_ecra';
+
+
 export type AdsConfig = {
   /**
    * Endpoint base.
@@ -173,4 +252,16 @@ export type AdsConfig = {
 
   /** Verbose logs em desenvolvimento. */
   debug?: boolean;
+
+  /**
+   * Desliga os anúncios por peças em toda a app (`false`): nenhum espaço manda
+   * `aceita_nativo` e todos desenham como antes da 0.9.0. Por omissão `true`.
+   */
+  aceitaNativo?: boolean;
+  /**
+   * O endereço completo para onde o `useRegistarInteresse()` manda os sinais.
+   * Por omissão `{baseUrl}/interesses` (a rota do `hongayetu/internal-ads-proxy`).
+   * As apps e os portais da própria central apontam-no para `/api/interesses`.
+   */
+  interessesUrl?: string | null;
 };

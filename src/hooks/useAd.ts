@@ -50,6 +50,7 @@ export function useAd(req: AdServeRequest): UseAdState {
   const slotWidth = req.slotWidth ?? null;
   const slotHeight = req.slotHeight ?? null;
   const formatosKey = req.formatos ? JSON.stringify(req.formatos) : '';
+  const aceitaNativo = req.aceitaNativo === true;
   const enabled = req.enabled !== false;
 
   const fetchAd = useCallback(async () => {
@@ -89,6 +90,7 @@ export function useAd(req: AdServeRequest): UseAdState {
           formatos: formatosKey
             ? (JSON.parse(formatosKey) as { largura: number; altura: number }[])
             : null,
+          aceitaNativo,
         },
       );
       if (debug) {
@@ -132,6 +134,7 @@ export function useAd(req: AdServeRequest): UseAdState {
     slotWidth,
     slotHeight,
     formatosKey,
+    aceitaNativo,
     debug,
     enabled,
   ]);

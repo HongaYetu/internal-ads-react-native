@@ -1,4 +1,4 @@
-import type { AdServeRequest, AdServeResponse, VideoEvent } from '../types';
+import type { AdServeRequest, AdServeResponse, TipoDeInteresse, VideoEvent } from '../types';
 
 /**
  * Cliente HTTP fino para a API v2 de anúncios. Não é uma classe — funções
@@ -66,6 +66,9 @@ export async function serve(
     slot_width: req.slotWidth ?? null,
     slot_height: req.slotHeight ?? null,
     formatos_aceites: req.formatos ?? null,
+    // Só segue quando é verdade: quem não desenha por peças faz exactamente o
+    // pedido de sempre.
+    ...(req.aceitaNativo ? { aceita_nativo: true } : null),
   });
   return data;
 }
@@ -99,6 +102,49 @@ export async function trackVideoEvent(
     device_id: ctx.deviceId,
     position_ms: positionMs ?? null,
   });
+}
+
+/**
+ * De 1 a 10 temas de até 60 letras, sem repetidos. Um texto maior do que isso
+ * é uma frase, não um tema: fica de fora em vez de ser cortado.
+ */
+export function temasLimpos(temas: readonly unknown[]): string[] {
+  const limpos: string[] = [];
+  for (const tema of temas ?? []) {
+    if (typeof tema !== 'string') continue;
+    const t = tema.trim();
+    if (t === '' || t.length > 60 || limpos.includes(t)) continue;
+    limpos.push(t);
+    if (limpos.length === 10) break;
+  }
+  return limpos;
+}
+
+/**
+ * Manda um sinal de interesse para `ctx.url` (por omissão, `{baseUrl}/interesses` do proxy).
+ * Fire-and-forget: não devolve nada, não espera pela resposta, não escreve na
+ * consola e nunca lança — um sinal perdido não pode partir o ecrã.
+ */
+export function registarInteresse(
+  ctx: { url: string; token?: string | null },
+  tipo: TipoDeInteresse,
+  temas: readonly string[],
+): void {
+  try {
+    const limpos = temasLimpos(temas);
+    if (limpos.length === 0) return;
+    void fetch(ctx.url, {
+      method: 'POST',
+      headers: {
+        ...(ctx.token ? { Authorization: `Bearer ${ctx.token}` } : null),
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ tipo, temas: limpos }),
+    }).catch(() => undefined);
+  } catch {
+    // silêncio
+  }
 }
 
 export { AdsApiError };

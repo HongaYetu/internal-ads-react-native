@@ -11,16 +11,39 @@ import {
 import { useAdsContext } from '../context/AdsProvider';
 import { useAd } from '../hooks/useAd';
 import type { AdServeRequest, NativeAdData, NativeAdHelpers } from '../types';
+import { ETIQUETA_PATROCINADO } from '../utils/nativo';
 import { toNativeAdData } from '../utils/toNativeAdData';
+import { AdView } from './AdView';
+import {
+  CartaoAnuncioNativo,
+  type CoresCartaoNativo,
+  type FormaCartaoNativo,
+} from './CartaoAnuncioNativo';
 
 export type AdNativeSlotProps = AdServeRequest & {
   /**
    * Renderiza o card nativo com os dados normalizados. O consumer deve
    * envolver o card num `<Pressable onPress={helpers.onPress}>` (ou
    * equivalente) — o SDK injecta o tracking de clique aqui.
-   * O selo "Anúncio." é overlay automático no canto sup. esquerdo.
+   *
+   * **Opcional desde a 0.9.0.** Sem ele sai o cartão por omissão
+   * (`<CartaoAnuncioNativo>`), que já traz a etiqueta «Patrocinado», o
+   * logótipo com o anunciante, a fotografia em `cover` e o botão.
    */
-  renderCard: (data: NativeAdData, helpers: NativeAdHelpers) => React.ReactNode;
+  renderCard?: (data: NativeAdData, helpers: NativeAdHelpers) => React.ReactNode;
+  /** A forma do cartão por omissão. Só vale sem `renderCard`. Por omissão `destaque`. */
+  forma?: FormaCartaoNativo;
+  /** As cores do tema da app para o cartão por omissão. Só vale sem `renderCard`. */
+  cores?: CoresCartaoNativo;
+  /** A letra da app para o cartão por omissão. */
+  fontFamily?: string;
+  /**
+   * A etiqueta sobreposta ao canto do cartão próprio («Patrocinado» nos
+   * anúncios por peças, «Publicidade» nos outros). Põe `false` quando o teu
+   * `renderCard` já escreve «Patrocinado» — a etiqueta é obrigatória, quem a
+   * desliga aqui desenha-a no cartão. Por omissão `true`.
+   */
+  etiqueta?: boolean;
   /** Lazy mount (default true). */
   lazy?: boolean;
   /** Estilo do container exterior. */
@@ -37,17 +60,24 @@ export type AdNativeSlotProps = AdServeRequest & {
 };
 
 /**
- * Anúncio nativo (RN) — copia a estrutura visual dos itens da lista do consumer.
+ * Anúncio nativo (RN) — desenhado por peças, com os componentes da app.
  *
- * O consumer fornece um `renderCard` que recebe `NativeAdData` e renderiza
- * dentro do seu próprio componente de card (o mesmo usado para produtos
- * reais). O SDK trata: 1 fetch `/serve`, tracking de impressão (≥1s mounted),
- * click via proxy GET nativo (`Linking.openURL` em modo proxy), selo
- * **Anúncio.** absoluto top-left.
+ * O servidor manda as peças (título, descrição, botão, fotografia sem texto,
+ * logótipo, anunciante, cor da marca) e o espaço desenha-as: com o `renderCard`
+ * da app, ou com o cartão por omissão. O SDK trata: 1 fetch `/serve` (com
+ * `aceita_nativo`), tracking de impressão (≥1s mounted), click via proxy GET
+ * nativo (`Linking.openURL` em modo proxy) e a etiqueta **«Patrocinado»**.
+ *
+ * Um anúncio sem peças (`nativo` a `null`) sai como saía: com `renderCard`, os
+ * textos do asset e a imagem pronta; sem ele, a imagem pronta com o rótulo.
  */
 export function AdNativeSlot(props: AdNativeSlotProps) {
   const {
     renderCard,
+    forma,
+    cores,
+    fontFamily,
+    etiqueta = true,
     lazy = true,
     containerStyle,
     impressionDelayMs,
@@ -84,6 +114,10 @@ export function AdNativeSlot(props: AdNativeSlotProps) {
     <NativeAdInner
       req={req}
       renderCard={renderCard}
+      forma={forma}
+      cores={cores}
+      fontFamily={fontFamily}
+      etiqueta={etiqueta}
       containerStyle={containerStyle}
       impressionDelayMs={impressionDelayMs}
       onNoFill={onNoFill}
@@ -94,18 +128,30 @@ export function AdNativeSlot(props: AdNativeSlotProps) {
 function NativeAdInner({
   req,
   renderCard,
+  forma,
+  cores,
+  fontFamily,
+  etiqueta,
   containerStyle,
   impressionDelayMs,
   onNoFill,
 }: {
   req: AdServeRequest;
-  renderCard: (data: NativeAdData, helpers: NativeAdHelpers) => React.ReactNode;
+  renderCard?: (data: NativeAdData, helpers: NativeAdHelpers) => React.ReactNode;
+  forma?: FormaCartaoNativo;
+  cores?: CoresCartaoNativo;
+  fontFamily?: string;
+  etiqueta?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
   impressionDelayMs?: number;
   onNoFill?: () => void;
 }) {
-  const { anuncio, tokens, loading, markImpression, markClick } = useAd(req);
-  const { baseUrl, mode } = useAdsContext();
+  const { baseUrl, mode, aceitaNativo: aceitaNaApp } = useAdsContext();
+  // O espaço nativo sabe desenhar por peças: di-lo ao servidor, a não ser que
+  // o ecrã (ou a app inteira) o desligue.
+  const pedido: AdServeRequest = { ...req, aceitaNativo: req.aceitaNativo ?? aceitaNaApp };
+  const state = useAd(pedido);
+  const { anuncio, tokens, loading, markImpression, markClick } = state;
   const [mounted, setMounted] = useState(false);
   const impressionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noFillFiredRef = useRef(false);
@@ -149,6 +195,18 @@ function NativeAdInner({
   }
 
   const data = toNativeAdData(anuncio);
+
+  // Cartão por omissão e um anúncio sem peças: a imagem pronta com o rótulo,
+  // como um `<AdSlot>` (que trata da sua própria impressão e do clique).
+  if (!renderCard && !data?.porPecas) {
+    if (!anuncio.assets?.length) return null;
+    return (
+      <View style={containerStyle}>
+        <AdView {...pedido} prefetched={state} impressionDelayMs={impressionDelayMs} />
+      </View>
+    );
+  }
+
   if (!data) {
     return null;
   }
@@ -173,12 +231,22 @@ function NativeAdInner({
     onPress: handlePress,
   };
 
+  if (!renderCard) {
+    return (
+      <View onLayout={handleLayout} style={containerStyle}>
+        <CartaoAnuncioNativo dados={data} helpers={helpers} forma={forma} cores={cores} fontFamily={fontFamily} />
+      </View>
+    );
+  }
+
   return (
     <View onLayout={handleLayout} style={[styles.wrap, containerStyle]}>
       {renderCard(data, helpers)}
-      <View style={styles.adLabelWrap} pointerEvents="none">
-        <Text style={styles.adLabelText}>Anúncio.</Text>
-      </View>
+      {etiqueta !== false ? (
+        <View style={styles.adLabelWrap} pointerEvents="none">
+          <Text style={styles.adLabelText}>{data.porPecas ? ETIQUETA_PATROCINADO : 'Publicidade'}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }

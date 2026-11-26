@@ -129,6 +129,56 @@ function interpolarComAds<T>(items: T[], intervalo: number): Array<T | { tipo: '
 }
 ```
 
+## Anúncios por peças — `<AdNativeSlot>` (desde a 0.9.0)
+
+Os anúncios passam a ser servidos **por peças**: a fotografia sem texto, o título, a descrição, o botão (de uma lista fechada, já em português), o logótipo, o anunciante e a cor da marca. O espaço desenha-as com componentes nativos e a etiqueta «Patrocinado». Usa-o nos espaços dentro de listas ou de conteúdo; faixas e intersticiais continuam com a imagem pronta.
+
+```tsx
+import { AdNativeSlot } from '@hongayetu/internal-ads-react-native';
+
+// Com o cartão por omissão: dá-lhe as cores e a letra do tema da app.
+<AdNativeSlot
+  espacoSlug="humbi_shop"
+  sublocal="lista_produtos"
+  forma="linha"
+  cores={{ superficie: '#FFFFFF', texto: '#111827', primaria: '#0F766E', sobrePrimaria: '#FFFFFF' }}
+  fontFamily="Inter"
+/>
+
+// Com o cartão da app.
+<AdNativeSlot
+  espacoSlug="humbi_shop"
+  sublocal="lista_produtos"
+  renderCard={(dados, helpers) => <CartaoProduto anuncio={dados} onPress={helpers.onPress} />}
+/>
+```
+
+- `NativeAdData`: `headline`, `descricao`, `cta` (`null` = sem botão), `ctaCodigo`, `imageUrl`, `imagem` (com as variantes: `urlDaImagemPara(dados.imagem, larguraEmPixeisFisicos)`), `logoUrl`, `anunciante`, `corMarca`, `porPecas`, `url`.
+- A fotografia desenha-se com `resizeMode="cover"`, nunca esticada. Pode não vir (`imageUrl` a `null`).
+- A cor da marca só entra no botão, e só quando tem contraste (3:1) com a superfície; senão usa-se a primária da app.
+- A etiqueta «Patrocinado» é obrigatória. O SDK sobrepõe-a ao teu cartão; se já a escreves, passa `etiqueta={false}`.
+- Um anúncio sem peças (`porPecas: false`) sai como saía.
+- O proxy do backend tem de ser o `hongayetu/internal-ads-proxy` ≥ 0.13.0.
+
+## Interesses — `useRegistarInteresse` (desde a 0.9.0)
+
+Quem tem conta Honga Yetu tem um perfil de temas, que a central usa para pontuar os anúncios. O `/serve` e o clique num anúncio já o alimentam sozinhos; para os sinais explícitos (uma pesquisa, um item visto, uma compra) há uma função:
+
+```tsx
+import { useRegistarInteresse } from '@hongayetu/internal-ads-react-native';
+
+const registarInteresse = useRegistarInteresse();
+
+registarInteresse('ver_item', ['telemoveis']);
+registarInteresse('compra', ['telemoveis', 'acessorios']);
+```
+
+- Tipos: `compra` (comprou, reservou ou encomendou), `pesquisa`, `ver_item`, `ver_ecra`.
+- `temas`: de 1 a 10 textos de até 60 letras, **já limpos** (categoria, tipo de produto). Nunca a frase que a pessoa escreveu, nem temas sensíveis.
+- Fire-and-forget: não devolve nada, não esperes por ela para desenhar, não mostres erros e não repitas o pedido.
+- Segue para `{baseUrl}/interesses`. Um site da própria central (sem o pacote do proxy) diz o endereço no provider: `config={{ …, interessesUrl: '/api/interesses' }}`.
+- Só em `mode: 'proxy'`, com o `hongayetu/internal-ads-proxy` ≥ 0.13.0: é o servidor que junta a conta de quem está autenticado. Sem sessão ou sem conta Honga Yetu ligada, o sinal não conta e nada acontece.
+
 ## Uso simples — `<AdView>`
 
 Componente auto-tracking que trata de tudo (load → render → impressão → clique → redirect). **Para listas usa `<AdSlot>`**; para um anúncio fixo (ex: banner numa screen estática), `<AdView>` chega:

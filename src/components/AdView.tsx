@@ -151,7 +151,7 @@ export function AdView(props: AdViewProps) {
       <View style={styles.assetWrap}>
         {renderAsset(asset, mediaStyle, anuncio.nome)}
         <View style={styles.adLabelWrap} pointerEvents="none">
-          <Text style={styles.adLabelText}>Anúncio.</Text>
+          <Text style={styles.adLabelText}>Publicidade</Text>
         </View>
       </View>
     </Pressable>

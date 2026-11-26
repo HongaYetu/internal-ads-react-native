@@ -8,6 +8,10 @@ type AdsContextValue = {
   mode: AdsMode;
   deviceId: string | null;
   debug: boolean;
+  /** Os espaços nativos mandam `aceita_nativo`. `false` desliga as peças em toda a app. */
+  aceitaNativo: boolean;
+  /** Para onde seguem os sinais de interesse. */
+  interessesUrl: string;
 };
 
 const AdsContext = createContext<AdsContextValue | null>(null);
@@ -35,8 +39,10 @@ export function AdsProvider({ config, children }: AdsProviderProps) {
       mode: config.mode ?? 'direct',
       deviceId,
       debug: config.debug ?? false,
+      aceitaNativo: config.aceitaNativo !== false,
+      interessesUrl: config.interessesUrl || `${config.baseUrl.replace(/\/+$/, '')}/interesses`,
     }),
-    [config.baseUrl, config.token, config.mode, config.debug, deviceId],
+    [config.baseUrl, config.token, config.mode, config.debug, config.aceitaNativo, config.interessesUrl, deviceId],
   );
 
   if (value.debug) {
